@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LeafCue</title>
+  <meta name="description" content="Twoje rośliny, Twoje zasady. LeafCue pamięta o terminach.">
+  <meta name="theme-color" content="#f1f3f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e1d19" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#dzis"><img src="icons/icon-192.png" alt="" width="32" height="32">LeafCue</a>
+    <nav aria-label="Główna">
+      <a href="#dzis">Dziś</a>
+      <a href="#rosliny">Rośliny</a>
+      <a href="#ustawienia">Ustawienia</a>
+    </nav>
+    <button class="btn primary" id="add" type="button">Dodaj roślinę</button>
+  </header>
+
+  <main id="view" tabindex="-1"></main>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="form" novalidate>
+      <div class="dialog-head">
+        <h2 id="editor-title">Nowa roślina</h2>
+        <button class="btn quiet" type="button" id="close">Zamknij</button>
+      </div>
+
+      <div class="basics">
+        <div>
+          <label class="photo" id="photo-box">
+            <img id="photo-preview" alt="Podgląd zdjęcia" hidden>
+            <span id="photo-hint">Dodaj zdjęcie</span>
+            <input type="file" id="photo" accept="image/*" class="sr">
+          </label>
+          <button class="btn quiet small" type="button" id="photo-remove" hidden>Usuń zdjęcie</button>
+        </div>
+        <div class="fields">
+          <label>Nazwa<input id="name" maxlength="60" autocomplete="off" required></label>
+          <label>Gdzie stoi<input id="place" maxlength="60" autocomplete="off" placeholder="np. salon, parapet"></label>
+        </div>
+      </div>
+
+      <div id="care"></div>
+
+      <label>Notatki<textarea id="notes" rows="3" maxlength="2000" placeholder="np. zraszać liście, nie stawiać w słońcu"></textarea></label>
+      <div id="history"></div>
+      <p class="error" id="error" role="alert"></p>
+      <div class="dialog-foot">
+        <button class="btn danger" type="button" id="delete" hidden>Usuń roślinę</button>
+        <button class="btn primary" type="submit">Zapisz</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm" aria-labelledby="confirm-text">
+    <form method="dialog">
+      <p id="confirm-text"></p>
+      <div class="dialog-foot">
+        <button class="btn quiet" value="no">Anuluj</button>
+        <button class="btn danger" value="yes" id="confirm-yes"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <noscript>LeafCue potrzebuje włączonego JavaScriptu.</noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
