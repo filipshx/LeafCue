@@ -15,11 +15,18 @@ o każdej porze roku, a LeafCue pilnuje terminów. Nie ma bazy gatunków ani got
 Pory roku zaczynają się 1 marca, 1 czerwca, 1 września i 1 grudnia. Liczy się odstęp z tej pory
 roku, w której wypada termin.
 
-## Dane
+## Dane i synchronizacja
 
-Rośliny i zdjęcia są zapisywane tylko w Twojej przeglądarce. Nie trafiają na GitHub ani na żaden
-serwer i nie synchronizują się między urządzeniami. Do przenoszenia służy kopia zapasowa
-w Ustawieniach. Nie dodawaj pliku kopii do repozytorium.
+Rośliny i zdjęcia są zapisywane w przeglądarce. Żeby mieć to samo na telefonie i komputerze:
+
+1. Załóż na GitHubie **prywatne** repozytorium `leafcue-dane`.
+2. Utwórz [token fine-grained](https://github.com/settings/personal-access-tokens/new) z dostępem
+   tylko do tego repozytorium i uprawnieniem **Contents: Read and write**.
+3. W LeafCue na każdym urządzeniu: **Ustawienia → Telefon i komputer**, wklej token i kliknij **Połącz**.
+
+Token zostaje w przeglądarce. Nie wpisuj go do kodu ani do plików w repozytorium. Gdy ta sama
+roślina zmieni się na obu urządzeniach, wygrywa późniejsza zmiana. Usunięte zdjęcia zostają
+w historii prywatnego repozytorium.
 
 ## Uruchomienie na komputerze
 
@@ -43,5 +50,6 @@ Każdy kolejny push na `main` aktualizuje stronę.
 | `js/calendar.js` | plik `.ics` |
 | `js/db.js` | zapis w przeglądarce |
 | `js/backup.js` | kopia zapasowa |
+| `js/sync.js` | synchronizacja przez GitHub |
 | `js/app.js` | ekrany i formularz |
 | `sw.js` | działanie bez internetu |

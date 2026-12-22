@@ -85,6 +85,9 @@ main.dzis, main.ustawienia { max-width: 760px; }
 
 .panel { margin-top: 1.5rem; padding: 1.25rem; background: var(--surface); border-radius: 16px; display: grid; gap: .75rem; justify-items: start; }
 .row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+.connect { display: grid; gap: .9rem; width: min(100%, 26rem); justify-items: start; }
+.connect label { width: 100%; }
+.problem { display: block; max-width: 1100px; margin: auto; padding: .5rem var(--space); color: var(--hot); font-weight: 600; }
 .empty { max-width: 32rem; display: grid; gap: 1rem; justify-items: start; }
 
 label { font-weight: 600; font-size: .9rem; }

@@ -1,7 +1,8 @@
 import { SEASONS, TYPES, today, addDays, diffDays, seasonOf, nextDue, tasksUntil } from './schedule.js';
-import { loadPlants, savePlant, removePlant, replaceAll } from './db.js';
+import { loadPlants, loadRecords, saveRecord, saveRecords, saveNewer } from './db.js';
 import { buildICS } from './calendar.js';
 import { makeBackup, readBackup } from './backup.js';
+import { checkRepo, syncOnce } from './sync.js';
 
 const $ = (id) => document.getElementById(id);
 const SEASON = { spring: 'Wiosna', summer: 'Lato', autumn: 'Jesień', winter: 'Zima' };
@@ -79,9 +80,13 @@ function ask(text, yes) {
 
 /* ---------- zapis ---------- */
 
-async function store(plant) {
+// Znacznik czasu mówi synchronizacji, która wersja jest nowsza.
+const stamp = (previous) => Math.max(Date.now(), (previous?.updatedAt ?? 0) + 1);
+
+async function store(data) {
+  const plant = { ...data, updatedAt: stamp(plants.find((p) => p.id === data.id) ?? data) };
   try {
-    await savePlant(plant);
+    await saveRecord(plant);
   } catch (err) {
     console.error(err);
     toast('Nie udało się zapisać. Sprawdź, czy na urządzeniu jest wolne miejsce.');
@@ -91,6 +96,7 @@ async function store(plant) {
   if (i < 0) plants.push(plant);
   else plants[i] = plant;
   render();
+  syncSoon();
   return true;
 }
 async function complete(plant, type) {
@@ -197,6 +203,7 @@ function settingsView() {
   const on = notificationsOn();
   return [
     el('h1', {}, 'Ustawienia'),
+    syncPanel(),
     el('section', { class: 'panel' },
       el('h2', {}, 'Przypomnienia w kalendarzu'),
       el('p', {}, 'Pobierz plik i zaimportuj go do kalendarza w telefonie lub na komputerze. Kalendarz przypomni nawet wtedy, gdy LeafCue jest zamknięte.'),
@@ -218,7 +225,7 @@ function settingsView() {
       el('button', { type: 'button', class: 'btn', onclick: toggleNotifications }, on ? 'Wyłącz powiadomienia' : 'Włącz powiadomienia')),
     el('section', { class: 'panel' },
       el('h2', {}, 'Kopia zapasowa'),
-      el('p', {}, 'Rośliny i zdjęcia są zapisane tylko w tej przeglądarce. Kopią zabezpieczysz je przed utratą i przeniesiesz na inne urządzenie.'),
+      el('p', {}, 'Zapisuje wszystkie rośliny i zdjęcia do jednego pliku na tym urządzeniu.'),
       el('div', { class: 'row' },
         el('button', {
           type: 'button', class: 'btn', disabled: !plants.length,
@@ -240,9 +247,14 @@ async function importBackup(e) {
   }
   if (plants.length && !(await ask(`Wczytanie kopii zastąpi wszystkie obecne rośliny (${plants.length}). W kopii jest ich ${next.length}.`, 'Zastąp'))) return;
   try {
-    await replaceAll(next);
+    const time = Math.max(Date.now(), ...plants.map((p) => stamp(p)));
+    const kept = new Set(next.map((p) => p.id));
+    next = next.map((p) => ({ ...p, updatedAt: time }));
+    const gone = plants.filter((p) => !kept.has(p.id)).map((p) => ({ id: p.id, deleted: true, updatedAt: time }));
+    await saveRecords([...next, ...gone]);
     plants = next;
     render();
+    syncSoon();
     toast('Wczytano kopię.');
   } catch (err) {
     console.error(err);
@@ -391,10 +403,11 @@ $('form').addEventListener('submit', async (e) => {
   navigator.storage?.persist?.().catch(() => {}); // prośba, by przeglądarka nie czyściła danych
 });
 $('delete').addEventListener('click', async () => {
-  const plant = editing;
+  const plant = plants.find((p) => p.id === editing.id) ?? editing;
+  const gone = { id: plant.id, deleted: true, updatedAt: stamp(plant) };
   if (!(await ask(`Usunąć roślinę „${plant.name}” razem ze zdjęciem i historią?`, 'Usuń'))) return;
   try {
-    await removePlant(plant.id);
+    await saveRecord(gone);
   } catch (err) {
     console.error(err);
     $('error').textContent = 'Nie udało się usunąć rośliny.';
@@ -403,8 +416,114 @@ $('delete').addEventListener('click', async () => {
   plants = plants.filter((p) => p.id !== plant.id);
   $('editor').close();
   render();
-  toast(`Usunięto: ${plant.name}`, () => store(plant));
+  syncSoon();
+  toast(`Usunięto: ${plant.name}`, () => store({ ...plant, updatedAt: gone.updatedAt }));
 });
+
+/* ---------- synchronizacja ---------- */
+
+let syncTimer;
+let syncing = null;
+let syncAgain = false;
+let syncStatus = '';
+
+const syncConfig = () => {
+  const token = setting('token');
+  const repo = setting('repo');
+  return token && repo ? { token, repo } : null;
+};
+function showSync(text, problem = false) {
+  syncStatus = text;
+  if ($('sync-status')) $('sync-status').textContent = text;
+  $('sync-problem').hidden = !problem;
+  $('sync-problem').textContent = problem ? `Synchronizacja nie działa. ${text}` : '';
+}
+function syncSoon() {
+  if (!syncConfig()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(sync, 1500);
+}
+// Jedna synchronizacja naraz; zmiana zrobiona w trakcie uruchamia kolejną.
+function sync() {
+  clearTimeout(syncTimer);
+  syncTimer = null;
+  const config = syncConfig();
+  if (!config) return Promise.resolve();
+  if (syncing) { syncAgain = true; return syncing; }
+  showSync('Synchronizuję…');
+  syncing = (async () => {
+    try {
+      if (await syncOnce(config, loadRecords, saveNewer)) {
+        plants = await loadPlants();
+        if (location.hash !== '#ustawienia') render();
+      }
+      showSync(`Zsynchronizowano o ${new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}.`);
+    } catch (err) {
+      console.error(err);
+      if (err.kind === 'offline') showSync(`${err.message} Zmiany są zapisane tutaj i wyślą się później.`);
+      else showSync(err.kind ? err.message : 'Nieoczekiwany błąd. Zmiany są zapisane na tym urządzeniu.', true);
+    } finally {
+      syncing = null;
+      if (syncAgain) { syncAgain = false; syncSoon(); }
+    }
+  })();
+  return syncing;
+}
+
+function syncPanel() {
+  const config = syncConfig();
+  const status = el('p', { id: 'sync-status', class: 'muted', role: 'status' }, syncStatus);
+  if (config) {
+    return el('section', { class: 'panel' },
+      el('h2', {}, 'Telefon i komputer'),
+      el('p', {}, `To urządzenie synchronizuje się przez prywatne repozytorium ${config.repo}.`),
+      status,
+      el('div', { class: 'row' },
+        el('button', { type: 'button', class: 'btn', onclick: () => sync() }, 'Synchronizuj teraz'),
+        el('button', {
+          type: 'button',
+          class: 'btn quiet',
+          onclick: async () => {
+            if (!(await ask('Odłączyć to urządzenie? Rośliny na nim zostaną, ale przestaną się synchronizować.', 'Odłącz'))) return;
+            setting('token', '');
+            showSync('');
+            render();
+          },
+        }, 'Odłącz')));
+  }
+  const host = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : '';
+  const repo = el('input', { value: setting('repo') || (host && `${host}/leafcue-dane`), placeholder: 'nazwa/leafcue-dane', autocomplete: 'off', autocapitalize: 'none', spellcheck: false });
+  const token = el('input', { type: 'password', autocomplete: 'off', placeholder: 'github_pat_…' });
+  const button = el('button', { class: 'btn primary' }, 'Połącz');
+  return el('section', { class: 'panel' },
+    el('h2', {}, 'Telefon i komputer'),
+    el('p', {}, 'Połącz oba urządzenia z tym samym prywatnym repozytorium na GitHubie, a rośliny i zdjęcia będą na nich takie same.'),
+    el('form', {
+      class: 'connect',
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const next = { repo: repo.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/*$/, ''), token: token.value.trim() };
+        if (!/^[\w.-]+\/[\w.-]+$/.test(next.repo)) return showSync('Wpisz repozytorium w postaci nazwa/leafcue-dane.');
+        if (!/^[\x21-\x7e]+$/.test(next.token)) return showSync('Wklej token skopiowany z GitHuba.');
+        button.disabled = true;
+        showSync('Łączę…');
+        try {
+          await checkRepo(next);
+          setting('repo', next.repo);
+          setting('token', next.token);
+          if (!syncConfig()) return showSync('Przeglądarka nie pozwala zapamiętać tokenu. Wyłącz tryb prywatny.');
+          render();
+          await sync();
+        } catch (err) {
+          console.error(err);
+          showSync(err.kind ? err.message : 'Nie udało się połączyć.');
+        } finally {
+          button.disabled = false;
+        }
+      },
+    }, el('label', {}, 'Prywatne repozytorium', repo), el('label', {}, 'Token', token), button),
+    status);
+}
 
 /* ---------- powiadomienia ---------- */
 
@@ -440,6 +559,7 @@ async function remind() {
   }
 }
 function tick() {
+  if (!document.hidden) sync();
   if (shownDay !== today()) render();
   remind();
 }
@@ -447,7 +567,11 @@ function tick() {
 /* ---------- start ---------- */
 
 window.addEventListener('hashchange', () => { render(); $('view').focus({ preventScroll: true }); window.scrollTo(0, 0); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) tick();
+  else if (syncTimer) sync();
+});
+window.addEventListener('online', () => sync());
 try {
   plants = await loadPlants();
   render();

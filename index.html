@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'">
   <title>LeafCue</title>
   <meta name="description" content="Twoje rośliny, Twoje zasady. LeafCue pamięta o terminach.">
   <meta name="theme-color" content="#f1f3f8" media="(prefers-color-scheme: light)">
@@ -23,6 +24,7 @@
     <button class="btn primary" id="add" type="button">Dodaj roślinę</button>
   </header>
 
+  <a class="problem" id="sync-problem" href="#ustawienia" hidden></a>
   <main id="view" tabindex="-1"></main>
   <div id="toast" class="toast" role="status" hidden></div>
 

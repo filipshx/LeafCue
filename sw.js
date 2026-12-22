@@ -1,8 +1,8 @@
 // Dzięki temu LeafCue otwiera się bez internetu. Najpierw sieć (świeża wersja), potem kopia lokalna.
-const CACHE = 'leafcue-v1';
+const CACHE = 'leafcue-v2';
 const FILES = [
   './', 'style.css', 'manifest.webmanifest',
-  'js/app.js', 'js/schedule.js', 'js/db.js', 'js/calendar.js', 'js/backup.js',
+  'js/app.js', 'js/schedule.js', 'js/db.js', 'js/calendar.js', 'js/backup.js', 'js/sync.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
 self.addEventListener('install', (e) => {
